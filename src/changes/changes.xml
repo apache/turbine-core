@@ -26,6 +26,13 @@
 
   <body>
     <release version="7.1-SNAPSHOT" date="in Git">
+      <action type="fix" dev="gk" due-to="Aleksandar Djordjevic" due-to-email="aleksandar@djordjevic.info">
+        Fix fail-open authorization in PlainJSONSecureAnnotatedScreen: ConditionType.ANY in
+        AnnotationProcessor.isAuthorized now denies when a required role or permission did not match,
+        for all annotation forms (group scoped roles, global and group scoped permissions, empty value
+        arrays). Class level and overridden @TurbineRequiredRole / @TurbineRequiredPermission annotations
+        are now honoured. COMPOUND semantics are unchanged.
+      </action>
       <action type="add" dev="tv">
         Add some convenience default methods to PipelineData to reduce code duplication
       </action>

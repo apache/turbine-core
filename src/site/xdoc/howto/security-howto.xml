@@ -139,6 +139,69 @@ always check the Javadocs for more detail.
 
 </section>
 
+<section name="Authorization Annotations">
+
+<p>
+Instead of writing the access control list check into every screen or action, the check can
+be declared with the annotations <code>@TurbineRequiredRole</code> and
+<code>@TurbineRequiredPermission</code>. They can be placed on a class or on a method and
+are evaluated by <code>AnnotationProcessor</code>.
+</p>
+
+<source><![CDATA[
+@TurbineRequiredPermission( "viewinvoice" )
+public class Invoice extends PlainJSONSecureAnnotatedScreen
+{
+    // nothing is written to the response unless the user holds viewinvoice
+}
+
+// group scoped, the user needs the role developer in the group accounting
+@TurbineRequiredRole( value = "developer", group = "accounting" )
+public class ProjectList extends PlainJSONSecureAnnotatedScreen
+{
+}
+]]></source>
+
+<p>
+<code>PlainJSONSecureAnnotatedScreen</code> is the screen base class which performs this
+check before producing its JSON output. The check uses
+<code>ConditionType.ANY</code>: at least one of the required roles or permissions must be
+held. <code>AnnotationProcessor.isAuthorized( object, acl )</code> without a condition type
+uses <code>ConditionType.COMPOUND</code> and requires all of them.
+</p>
+
+<p>
+The following points are important for a secure usage:
+</p>
+
+<ul>
+  <li>A screen without any role or permission annotation is allowed for every user which
+      has an access control list, that is, for every authenticated user. Only the
+      annotation restricts the access.</li>
+  <li>A requirement which does not match is denied for every annotation form, that is for
+      a role in the global group, a role in a named group, a permission in the global group
+      and a permission in a named group.</li>
+  <li>An access control list is required whenever a restriction is declared. A request
+      without an ACL is denied.</li>
+  <li>Annotations on the screen class, on the <code>doOutput</code> method and on an
+      overridden declaration of the method are all honoured.</li>
+</ul>
+
+<p>
+Up to version 7.0 the check was incomplete: A group scoped role, a global permission and a
+group scoped permission did not deny the request when the requirement was not met, so an
+annotated screen was only protected by the presence of an access control list. Applications
+which relied on that behaviour, for instance by declaring an annotation without expecting
+it to restrict anything, have to review their screens.
+</p>
+
+<p>
+See the <a href="annotations.html">Annotations Howto</a> for the parameters of the
+annotations and the complete list of evaluation rules.
+</p>
+
+</section>
+
 <section name="Templates and Logging In">
 
 <p>

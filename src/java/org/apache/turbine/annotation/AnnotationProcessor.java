@@ -23,8 +23,15 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -56,6 +63,9 @@ public class AnnotationProcessor
 
     /** Annotation cache */
     private static final ConcurrentMap<String, Annotation[]> annotationCache = new ConcurrentHashMap<>();
+
+    /** Cache for the annotations relevant to authorization, see {@link #collectAuthorizationAnnotations(Method, Class)} */
+    private static final ConcurrentMap<String, Annotation[]> authorizationAnnotationCache = new ConcurrentHashMap<>();
 
     /**
      * Get cached annotations for field, class or method
@@ -104,120 +114,231 @@ public class AnnotationProcessor
 
     /**
      * Check if the object given is authorized to be executed based on its annotations
-     * The method's return value depends on the conditonType, refer to the ConditionType
+     * The method's return value depends on the conditionType, refer to the ConditionType
+     *
+     * <p>For a {@link Method} the annotations of the method itself, of an overridden declaration of the same
+     * signature in a super class or interface and the class level annotations of the declaring class hierarchy
+     * are taken into account, see {@link #collectAuthorizationAnnotations(Method, Class)}.</p>
+     *
+     * <p>An object without any {@link TurbineRequiredRole} or {@link TurbineRequiredPermission} annotation is
+     * always allowed, i.e. the absence of an annotation is not a restriction.</p>
      *
      * @param <A> ACL instance
      * @param object the object
      * @param acl access control list
-     * @param conditonType either {@link ConditionType#COMPOUND}: The method will return false if one of the annotations denies execution
-     *                     or {@link ConditionType#ANY} : The method will return true if one of the annotations allows execution
+     * @param conditonType either {@link ConditionType#COMPOUND}: The method will return false if a required role
+     *                     or permission is not held, i.e. all values of all annotations must match
+     *                     or {@link ConditionType#ANY} : The method will return true if at least one of the required
+     *                     roles or permissions is held and false if a requirement is declared but nothing matched
      * @return true if the execution is allowed
      */
     public static <A extends TurbineAccessControlList<?>> boolean isAuthorized(AccessibleObject object, A acl, ConditionType conditonType)
     {
-        Annotation[] annotations = getAnnotations(object);
+        return isAuthorized((object instanceof Member member) ? member.getDeclaringClass() : null,
+                object, acl, conditonType);
+    }
+
+    /**
+     * Check if the object given is authorized to be executed based on its annotations, considering the given owner
+     * class as well
+     *
+     * <p>Use this method if the object is a {@link Method} inherited from a base class, but the annotations of the
+     * concrete class (e.g. a subclass of a screen) should be taken into account, too. See
+     * {@link #isAuthorized(AccessibleObject, TurbineAccessControlList, ConditionType)} for the evaluation rules.</p>
+     *
+     * @param <A> ACL instance
+     * @param owner the owner class to additionally read class level annotations from, may be <code>null</code>
+     * @param object the object
+     * @param acl access control list
+     * @param conditonType either {@link ConditionType#COMPOUND} or {@link ConditionType#ANY}
+     * @return true if the execution is allowed
+     * @see #isAuthorized(AccessibleObject, TurbineAccessControlList, ConditionType)
+     */
+    public static <A extends TurbineAccessControlList<?>> boolean isAuthorized(Class<?> owner, AccessibleObject object,
+            A acl, ConditionType conditonType)
+    {
+        final Annotation[] annotations = getAuthorizationAnnotations(owner, object);
+        final boolean any = (conditonType == ConditionType.ANY);
+
+        boolean sawAnnotation = false;
+        boolean allMatched = true;
+        boolean anyMatched = false;
 
         for (Annotation annotation : annotations)
         {
+            final boolean roleRequired;
+            final String[] names;
+            final String group;
+
             if (annotation instanceof TurbineRequiredRole trr)
             {
-                String[] roleNames = trr.value();
-                String group = trr.group();
-
-                if (StringUtils.isEmpty(group)) // global group
-                {
-                    for (String roleName : roleNames)
-                    {
-                        switch ( conditonType ) {
-                            case COMPOUND: default:
-                                if (!acl.hasRole(roleName))
-                                {
-                                    return false;
-                                }
-                                break;
-                            case ANY:
-                                if (acl.hasRole(roleName))
-                                {
-                                    return true;
-                                }
-                                break;
-                        }
-                    }
-                    if (conditonType == ConditionType.ANY) { // nothing matched
-                        return false;
-                    }
-                }
-                else
-                {
-                    for (String roleName : roleNames)
-                    {
-                        switch ( conditonType ) {
-                            case COMPOUND: default:
-                                if (!acl.hasRole(roleName, group))
-                                {
-                                    return false;
-                                }
-                                break;
-                            case ANY:
-                                if (acl.hasRole(roleName, group))
-                                {
-                                    return true;
-                                }
-                                break;
-                        }
-                    }
-                }
+                roleRequired = true;
+                names = trr.value();
+                group = trr.group();
             }
             else if (annotation instanceof TurbineRequiredPermission trp)
             {
-                String[] permissionNames = trp.value();
-                String group = trp.group();
+                roleRequired = false;
+                names = trp.value();
+                group = trp.group();
+            }
+            else
+            {
+                continue;
+            }
 
-                if (StringUtils.isEmpty(group)) // global group
+            sawAnnotation = true;
+
+            if (names == null || names.length == 0)
+            {
+                // an empty value can never be matched: it does not restrict in COMPOUND mode
+                // (unchanged behaviour) but must not open up the object in ANY mode
+                log.warn("Empty value in " + annotation.annotationType().getSimpleName() + " on " + object
+                        + ": not restricting in COMPOUND mode, denying in ANY mode");
+                continue;
+            }
+
+            if (acl == null)
+            {
+                // fail closed, an ACL is required as soon as access is restricted
+                log.warn("No access control list available to check " + object);
+                return false;
+            }
+
+            final boolean globalGroup = StringUtils.isEmpty(group);
+
+            for (String name : names)
+            {
+                final boolean matched = roleRequired
+                        ? (globalGroup ? acl.hasRole(name) : acl.hasRole(name, group))
+                        : (globalGroup ? acl.hasPermission(name) : acl.hasPermission(name, group));
+
+                if (matched)
                 {
-                    for (String permissionName : permissionNames)
+                    anyMatched = true;
+                    if (any)
                     {
-                        switch ( conditonType ) {
-                            case COMPOUND: default:
-                                if (!acl.hasPermission(permissionName))
-                                {
-                                    return false;
-                                }
-                                break;
-                            case ANY:
-                                if (acl.hasPermission(permissionName))
-                                {
-                                    return true;
-                                }
-                                break;
-                        }
+                        return true;
                     }
                 }
                 else
                 {
-                    for (String permissionName : permissionNames)
+                    allMatched = false;
+                    if (!any)
                     {
-                        switch ( conditonType ) {
-                            case COMPOUND: default:
-                                if (!acl.hasPermission(permissionName, group))
-                                {
-                                    return false;
-                                }
-                                break;
-                            case ANY:
-                                if (acl.hasPermission(permissionName, group))
-                                {
-                                    return true;
-                                }
-                                break;
-                        }
-
+                        return false;
                     }
                 }
             }
         }
 
-        return true;
+        if (!sawAnnotation)
+        {
+            // nothing restricts the object
+            return true;
+        }
+
+        // ANY: a requirement was declared but nothing matched, this must not be allowed
+        return any ? anyMatched : allMatched;
+    }
+
+    /**
+     * Get the annotations relevant for authorization of an object.
+     *
+     * <p>For a {@link Method} the declared annotations of the method are extended by the class level annotations
+     * of the declaring class hierarchy (including the interfaces) and by the annotations of a declaration of the same
+     * signature in a super class or interface, if such a declaration exists. This makes sure that an annotation
+     * placed on a screen class or on an overridden method is honoured as well.</p>
+     *
+     * @param owner the owner class to additionally read class level annotations from, may be <code>null</code>
+     * @param object the object to get the annotations for
+     * @return the annotations to check for authorization
+     */
+    private static Annotation[] getAuthorizationAnnotations(Class<?> owner, AccessibleObject object)
+    {
+        if (!(object instanceof Method method))
+        {
+            return getAnnotations(object);
+        }
+
+        final String key = "AUTH#" + ((owner == null) ? "" : owner.getName()) + '#'
+                + method.getDeclaringClass().getName() + '#' + method.getName()
+                + Arrays.toString(method.getParameterTypes());
+
+        Annotation[] annotations = authorizationAnnotationCache.get(key);
+        if (annotations == null)
+        {
+            final Annotation[] newAnnotations = collectAuthorizationAnnotations(method, owner);
+            annotations = authorizationAnnotationCache.putIfAbsent(key, newAnnotations);
+            if (annotations == null)
+            {
+                annotations = newAnnotations;
+            }
+        }
+        return annotations;
+    }
+
+    /**
+     * Collect the annotations relevant for authorization of a method, see
+     * {@link #getAuthorizationAnnotations(Class, AccessibleObject)}.
+     *
+     * @param method the method to collect the annotations for
+     * @param owner the owner class to additionally read class level annotations from, may be <code>null</code>
+     * @return the annotations to check for authorization
+     */
+    private static Annotation[] collectAuthorizationAnnotations(Method method, Class<?> owner)
+    {
+        final List<Annotation> collected = new ArrayList<>();
+        final Set<Class<?>> visitedClasses = new HashSet<>();
+        final Deque<Class<?>> pending = new ArrayDeque<>();
+
+        // the annotations of the method itself
+        collected.addAll(Arrays.asList(method.getDeclaredAnnotations()));
+
+        pending.add(method.getDeclaringClass());
+
+        if (owner != null)
+        {
+            pending.add(owner);
+        }
+
+        while (!pending.isEmpty())
+        {
+            final Class<?> clazz = pending.removeFirst();
+
+            if (clazz == Object.class || !visitedClasses.add(clazz))
+            {
+                continue;
+            }
+
+            // class level annotations, e.g. on the screen class itself
+            collected.addAll(Arrays.asList(clazz.getDeclaredAnnotations()));
+
+            try
+            {
+                final Method declaration = clazz.getDeclaredMethod(method.getName(), method.getParameterTypes());
+
+                if (!declaration.equals(method))
+                {
+                    // annotations of an overridden declaration
+                    collected.addAll(Arrays.asList(declaration.getDeclaredAnnotations()));
+                }
+            }
+            catch (NoSuchMethodException e)
+            {
+                // this class does not declare the method itself
+                log.debug("No declaration of " + method.getName() + " in " + clazz.getName());
+            }
+
+            final Class<?> superClass = clazz.getSuperclass();
+            if (superClass != null)
+            {
+                pending.add(superClass);
+            }
+            pending.addAll(Arrays.asList(clazz.getInterfaces()));
+        }
+
+        return collected.toArray(new Annotation[0]);
     }
 
     /**

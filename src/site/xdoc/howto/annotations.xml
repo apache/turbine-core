@@ -162,6 +162,117 @@ tool.init(Object object) method. E.g. in action methods you have access to reque
 The annotation parameter is required and defines the type of the tool.
 </subsection>
 
+<subsection name="@TurbineRequiredRole">
+The annotation can be used with a class or with a method and declares the roles a user must
+hold in order to be allowed to execute the annotated code. It is evaluated by
+<code>AnnotationProcessor.isAuthorized(...)</code> and used by
+<code>PlainJSONSecureAnnotatedScreen</code>, see the section on
+<em>Securing JSON Screens with Annotations</em> below.
+<source><![CDATA[
+// a role in the global group
+@TurbineRequiredRole( "admin" )
+
+// any of the listed roles
+@TurbineRequiredRole( { "user", "admin" } )
+
+// a role in a named group
+@TurbineRequiredRole( value = "developer", group = "accounting" )
+]]></source>
+The parameter <code>value</code> is required and lists the role names, the optional
+parameter <code>group</code> names the group the roles belong to. An empty group means
+the global group.
+</subsection>
+
+<subsection name="@TurbineRequiredPermission">
+The annotation can be used with a class or with a method and declares the permissions a user
+must hold in order to be allowed to execute the annotated code. It is evaluated by
+<code>AnnotationProcessor.isAuthorized(...)</code> and used by
+<code>PlainJSONSecureAnnotatedScreen</code>.
+<source><![CDATA[
+// a permission in the global group
+@TurbineRequiredPermission( "admin" )
+
+// a permission in a named group
+@TurbineRequiredPermission( value = "viewinvoice", group = "accounting" )
+]]></source>
+The parameter <code>value</code> is required and lists the permission names, the optional
+parameter <code>group</code> names the group the permissions belong to. An empty group
+means the global group.
+</subsection>
+
+<subsection name="Condition Types: ANY and COMPOUND">
+<p>
+The static helper <code>AnnotationProcessor.isAuthorized(object, acl)</code> uses
+<code>ConditionType.COMPOUND</code>, which requires that every declared role and every
+declared permission is held. The overload
+<code>AnnotationProcessor.isAuthorized(object, acl, ConditionType.ANY)</code> only requires
+that at least one of the declared roles or permissions is held.
+</p>
+<table>
+  <tr>
+    <th>annotations of the checked object</th>
+    <th>ACL</th>
+    <th>COMPOUND</th>
+    <th>ANY</th>
+  </tr>
+  <tr>
+    <td>no role or permission annotation</td>
+    <td>any</td>
+    <td>true</td>
+    <td>true</td>
+  </tr>
+  <tr>
+    <td><code>@TurbineRequiredRole( { "user", "admin" } )</code></td>
+    <td><code>user</code></td>
+    <td>false</td>
+    <td>true</td>
+  </tr>
+  <tr>
+    <td><code>@TurbineRequiredRole( "admin" )</code></td>
+    <td>no <code>admin</code></td>
+    <td>false</td>
+    <td>false</td>
+  </tr>
+  <tr>
+    <td><code>@TurbineRequiredPermission( value = "viewinvoice", group = "accounting" )</code></td>
+    <td>no such permission</td>
+    <td>false</td>
+    <td>false</td>
+  </tr>
+  <tr>
+    <td><code>@TurbineRequiredRole( "admin" )</code> and
+        <code>@TurbineRequiredPermission( "viewinvoice" )</code></td>
+    <td>only <code>viewinvoice</code></td>
+    <td>false</td>
+    <td>true</td>
+  </tr>
+</table>
+<p>
+The following rules apply to both condition types:
+</p>
+<ul>
+  <li>An object without any role or permission annotation is always allowed. The absence
+      of an annotation is not a restriction, the annotation processor never denies by
+      default.</li>
+  <li>Annotations on the class and on the method are both honoured. Annotations of a
+      declaration with the same signature in a super class or interface are honoured as
+      well, so an annotation on an overridden method cannot be lost.</li>
+  <li>Two annotations on one method are combined: <code>COMPOUND</code> requires all of
+      them, <code>ANY</code> is satisfied by any of them.</li>
+  <li>An empty <code>value</code>, for example <code>@TurbineRequiredRole( {} )</code>,
+      can never be matched. It does not restrict in <code>COMPOUND</code> mode and it
+      denies in <code>ANY</code> mode.</li>
+  <li>As soon as a restriction is declared, an access control list is required. Without
+      an ACL the check fails.</li>
+</ul>
+<p>
+Note for applications migrating from an earlier version: <code>ConditionType.ANY</code>
+used to deny only for a role in the global group and allowed the request when a group
+scoped role, a global permission or a group scoped permission did not match. Since 7.1 the
+check fails for every annotation form when a requirement is declared and nothing matched.
+</p>
+</subsection>
+
 <subsection name="Performance Considerations">
 It is important to note that the processing of the annotations at
 the time the module class is instantiated takes some time. It is
@@ -170,6 +281,62 @@ a production environment by setting the configuration parameter
 <code>module.cache</code> to <code>true</code> in
 <code>TurbineResources.properties</code>.
 </subsection>
+
+</section>
+
+<section name="Securing JSON Screens with Annotations">
+
+<p>
+<code>PlainJSONSecureAnnotatedScreen</code> is a <code>PlainJSONScreen</code> which checks
+the <code>@TurbineRequiredRole</code> and <code>@TurbineRequiredPermission</code>
+annotations of its <code>doOutput(PipelineData)</code> method before the JSON content of
+the <code>RunData</code> is written to the response. Nothing is written when the check
+fails, so the protected JSON is not exposed to the caller.
+</p>
+
+<source><![CDATA[
+// the annotation on the screen class restricts the inherited doOutput method
+@TurbineRequiredPermission( "admin" )
+public class ListUsers extends PlainJSONSecureAnnotatedScreen
+{
+    // JSON content is taken from RunData.getMessage()
+}
+
+// the annotation on the overriding method restricts that method
+public class ListInvoices extends PlainJSONSecureAnnotatedScreen
+{
+    @TurbineRequiredRole( value = "accountant", group = "accounting" )
+    @Override
+    public void doOutput( PipelineData pipelineData ) throws Exception
+    {
+        pipelineData.getRunData().setMessage( createJson() );
+        super.doOutput( pipelineData );
+    }
+}
+]]></source>
+
+<p>
+The check uses <code>ConditionType.ANY</code>, that is, at least one of the required roles
+or permissions must be held. Keep the following in mind:
+</p>
+
+<ul>
+  <li>An access control list is required. A request without an ACL is denied.</li>
+  <li>A screen without any role or permission annotation is allowed for every user which
+      has an access control list, that is, for every authenticated user. Use one of the
+      annotations to actually restrict a screen; extending
+      <code>PlainJSONSecureAnnotatedScreen</code> alone does not restrict anything.</li>
+  <li>The annotated screen should be annotated for the result it should produce: The
+      check reads the public <code>doOutput(PipelineData)</code> method of the concrete
+      screen class and the class level annotations of the class hierarchy. A screen which
+      does not expose that method is denied.</li>  <li>Override <code>isAuthorized(PipelineData)</code> in a subclass if your application
+      needs a different reaction than writing no output at all.</li>
+</ul>
+
+<p>
+See the <a href="security-howto.html">Security Howto</a> for the access control list
+model behind these annotations.
+</p>
 
 </section>
 

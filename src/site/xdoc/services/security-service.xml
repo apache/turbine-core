@@ -42,6 +42,36 @@ and <a href="/fulcrum/fulcrum-security-nt/index.html">NTLM</a>.
 </p>
 </section>
 
+<section name="Authorizing Modules and Screens">
+
+<p>
+The access control list provided by the security service is the basis for all
+authorization decisions in an application. Turbine offers three ways to use it, see the
+<a href="../howto/security-howto.html">Security Howto</a> for the access control list
+model itself:
+</p>
+
+<ul>
+  <li>An explicit check in the module, for example
+      <code>data.getACL().hasPermission( "viewinvoice" )</code>, or the helper
+      <code>SecurityCheck</code>.</li>
+  <li>An annotation on the module class or method,
+      <code>@TurbineRequiredRole</code> or <code>@TurbineRequiredPermission</code>,
+      evaluated by <code>AnnotationProcessor</code>.</li>
+  <li>A screen base class which performs the check for you:
+      <code>PlainJSONSecureAnnotatedScreen</code> for JSON screens. It checks the
+      annotations of its <code>doOutput</code> method before anything is written to the
+      response.</li>
+</ul>
+
+<p>
+See the <a href="../howto/annotations.html">Annotations Howto</a> for the parameters of the
+annotations and the evaluation rules of <code>ConditionType.ANY</code> and
+<code>ConditionType.COMPOUND</code>.
+</p>
+
+</section>
+
 <section name="Configuration">
 
 <source><![CDATA[
