@@ -22,7 +22,6 @@ package org.apache.turbine.services.template.mapper;
 
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
@@ -94,6 +93,10 @@ public class ClassMapper
      * Strip off a possible extension, replace all "," with "."
      * Look through the given package path until a match is found.
      *
+     * <p>The passed name is validated and in its canonical form (see
+     * {@link BaseMapper#getMappedName(String)}), the components are taken from
+     * {@link TemplateName}.
+     *
      * @param template The template name.
      * @return A class name for the given template.
      */
@@ -102,11 +105,14 @@ public class ClassMapper
     {
         log.debug("doMapping({0})", template);
 
-        // Copy our elements into an array
-        List<String> components
-            = new ArrayList<>(Arrays.asList(StringUtils.split(
-                                              template,
-                                              String.valueOf(TemplateService.TEMPLATE_PARTS_SEPARATOR))));
+        TemplateName name = TemplateName.parseOrNull(template);
+
+        if (name == null)
+        {
+            return null;
+        }
+
+        List<String> components = new ArrayList<>(name.getComponents());
         int componentSize = components.size() - 1 ;
 
         // This method never gets an empty string passed.
@@ -117,7 +123,7 @@ public class ClassMapper
         log.debug("className is {0}", className);
 
         // Strip off a possible Extension
-        int dotIndex = className.lastIndexOf(TemplateService.EXTENSION_SEPARATOR);
+        int dotIndex = className.lastIndexOf(TemplateName.EXTENSION_SEPARATOR);
         className = (dotIndex < 0) ? className : className.substring(0, dotIndex);
 
         // This is an optimization. If the name we're looking for is

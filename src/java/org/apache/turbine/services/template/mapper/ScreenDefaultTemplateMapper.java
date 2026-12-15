@@ -22,7 +22,6 @@ package org.apache.turbine.services.template.mapper;
 
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
@@ -63,6 +62,10 @@ public class ScreenDefaultTemplateMapper
      * Look for a given Template, then try the
      * default.
      *
+     * <p>The passed name is validated and in its canonical form (see
+     * {@link BaseMapper#getMappedName(String)}), the components are taken from
+     * {@link TemplateName}.
+     *
      * @param template The template name.
      * @return The parsed module name.
      */
@@ -70,11 +73,15 @@ public class ScreenDefaultTemplateMapper
     public String doMapping(String template)
     {
         log.debug("doMapping({0})", template);
-        // Copy our elements into an array
-        List<String> components
-            = new ArrayList<>(Arrays.asList(StringUtils.split(
-                                              template,
-                                              String.valueOf(TemplateService.TEMPLATE_PARTS_SEPARATOR))));
+
+        TemplateName name = TemplateName.parseOrNull(template);
+
+        if (name == null)
+        {
+            return null;
+        }
+
+        List<String> components = new ArrayList<>(name.getComponents());
         int componentSize = components.size() - 1 ;
 
         // This method never gets an empty string passed.

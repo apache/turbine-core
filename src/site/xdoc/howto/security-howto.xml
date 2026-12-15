@@ -200,6 +200,22 @@ See the <a href="annotations.html">Annotations Howto</a> for the parameters of t
 annotations and the complete list of evaluation rules.
 </p>
 
+<p>
+The class which is asked to authorize a request is the class the Template Service maps
+the requested template name to. That mapping is deterministic: illegal template names -
+path traversal with <code>..</code>, empty components, illegal characters, names which
+are too long, and every name containing a <code>/</code> - are rejected and do not fall
+back to the default screen. A template name is a comma separated list of components
+(<code>admin,UserAdmin.vm</code>), so the path-like spellings
+<code>admin/UserAdmin.vm</code>, <code>./admin/UserAdmin.vm</code> and
+<code>admin//UserAdmin.vm</code> do not reach a screen at all. A request can therefore
+not avoid the check of a screen by writing the template name differently. See the
+<a href="../services/template-service.html">Template Service</a> for the grammar and
+the rejection rules. An application which wants an illegal name to be rejected before any
+module work happens can add the optional
+<code>org.apache.turbine.pipeline.ValidateTemplateValve</code> to its pipeline.
+</p>
+
 </section>
 
 <section name="Templates and Logging In">

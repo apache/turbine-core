@@ -282,16 +282,13 @@ client browser has cookies turned off.
 </p>
 
 <p>
-    If you really want to use a slash instead of the comma when using the $link
-    tool, you will need to make a change to your TurbineResources.properties
-    file.  You need to change the value of <code>tool.request.link</code> from
-    <code>org.apache.turbine.util.template.TemplateLink</code> to
-    <code>org.apache.turbine.util.template.TemplateLinkWithSlash</code>.
-</p>
-<p>
-    You will incur a slight performance hit since this class will replace the
-    slash for with a comma for you.  The URL that is build as a result will be
-    identical.
+    Do not write a slash instead of the comma. <code>$link.setPage("admin/UserAdmin.vm")</code>
+    produces a template parameter which the Template Service rejects, because a template
+    name is not a path and a "/" is not a separator (see the
+    <a href="../services/template-service.html">Template Service</a> documentation).
+    The request then
+    fails with an error instead of rendering the screen. There is no link tool which
+    rewrites slashes any more.
 </p>
 
 

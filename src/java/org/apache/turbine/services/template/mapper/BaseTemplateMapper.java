@@ -75,6 +75,10 @@ public abstract class BaseTemplateMapper
      * If the template is empty, the default template is
      * returned.
      *
+     * <p>The passed name is validated and in its canonical form (see
+     * {@link BaseMapper#getMappedName(String)}), the extension is taken from
+     * {@link TemplateName}.
+     *
      * @param template The template name.
      *
      * @return the mapped default name for the template.
@@ -84,34 +88,32 @@ public abstract class BaseTemplateMapper
     {
         String res = super.getDefaultName(template);
 
-        // Does the Template Name component have an extension?
-        String [] components
-            = StringUtils.split(res, String.valueOf(separator));
-
-        if (components[components.length -1 ].indexOf(TemplateService.EXTENSION_SEPARATOR) < 0)
+        if (StringUtils.isEmpty(res))
         {
-            StringBuilder resBuf = new StringBuilder();
-            resBuf.append(res);
-            String [] templateComponents = StringUtils.split(template, String.valueOf(TemplateService.TEMPLATE_PARTS_SEPARATOR));
-
-            // Only the extension of the Template name component is interesting...
-            int dotIndex = templateComponents[templateComponents.length -1].lastIndexOf(TemplateService.EXTENSION_SEPARATOR);
-            if (dotIndex < 0)
-            {
-                TemplateService templateService = (TemplateService)TurbineServices.getInstance().getService(TemplateService.SERVICE_NAME);
-
-                if (StringUtils.isNotEmpty(templateService.getDefaultExtension()))
-                {
-                    resBuf.append(TemplateService.EXTENSION_SEPARATOR);
-                    resBuf.append(templateService.getDefaultExtension());
-                }
-            }
-            else
-            {
-                resBuf.append(templateComponents[templateComponents.length -1].substring(dotIndex));
-            }
-            res = resBuf.toString();
+            return res;
         }
-        return res;
+
+        // Does the default name component already have an extension?
+        int lastSeparatorIndex = res.lastIndexOf(separator);
+        String lastResComponent = (lastSeparatorIndex < 0) ? res : res.substring(lastSeparatorIndex + 1);
+
+        if (lastResComponent.indexOf(TemplateName.EXTENSION_SEPARATOR) >= 0)
+        {
+            return res;
+        }
+
+        TemplateName name = TemplateName.parseOrNull(template);
+
+        // Only the extension of the Template name component is interesting...
+        if (name != null && name.getExtension() != null)
+        {
+            return res + TemplateName.EXTENSION_SEPARATOR + name.getExtension();
+        }
+
+        TemplateService templateService = (TemplateService)TurbineServices.getInstance().getService(TemplateService.SERVICE_NAME);
+
+        return StringUtils.isNotEmpty(templateService.getDefaultExtension())
+            ? res + TemplateService.EXTENSION_SEPARATOR + templateService.getDefaultExtension()
+            : res;
     }
 }

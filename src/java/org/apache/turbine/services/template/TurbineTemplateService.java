@@ -162,6 +162,15 @@ import org.apache.turbine.util.uri.URIConstants;
  * after me: "TEMPLATE NAMES ARE NOT PATHES. THEY'RE NOT ABSOLUTE AND HAVE NO
  * LEADING /".
  * <p>
+ * Both rules are still the style to write template names in, and they are enforced
+ * now: a template name is a comma separated list of components, a "/" is neither a
+ * separator nor a legal character, and an empty component or a "." or ".." component
+ * is refused as well. The lookup methods then return {@code null} instead of silently
+ * mapping the request to the default screen, the default layout or the default
+ * template. The check lives in the mappers, it cannot be disabled by configuration;
+ * the optional {@link org.apache.turbine.pipeline.ValidateTemplateValve} only moves the
+ * rejection in front of the module lookups.
+ * <p>
  * If you now wonder how a template name is mapped to a file name: This is
  * scope of the templating engine. Velocity e.g. has this wonderful option to
  * load templates from jar archives. There is no single file but you tell

@@ -102,18 +102,28 @@ class". Currently, Turbine includes two supported view services,
   this template.
 </p>
 
-<p><u>The two golden rules when using Templates with Turbine</u></p>
+<p><u>How template names are written</u></p>
 
 <ul>
-  <li>1) Many examples and docs from older Turbine code show template
+  <li>1) The components of a template name are separated with ",":
+         about,directions,Driving.vm. A template name is not a path, so
+         there is no second separator. A "/" is neither a separator nor a
+         legal character and makes the whole name invalid.
+		 Many examples and docs from older Turbine code show template
          paths with a slashes.<br/>
          Repeat after me: <b>TEMPLATE NAMES NEVER CONTAIN SLASHES!</b><br/>
-         Template names are separated by "," (the colon). </li>
-  <li>2) Many examples and docs from older Turbine code show templates
+         Template names are separated by "," (the colon).
+		 </li>
+  <li>2) A leading "/", a leading "./" or a doubled "//" is therefore not
+         dropped and not repaired either - such a name is rejected. 
+		 Many examples and docs from older Turbine code show templates
          that start with "/". This is not only a violation of the rule
          above but actively breaks things like loading templates from
          a jar with the velocity jar loader.<br/>
          Repeat after me: <b>TEMPLATE NAMES ARE NOT PATHS. THEY'RE NOT ABSOLUTE AND HAVE NO LEADING /</b>.</li>
+  <li>3) Components may only contain the letters A-Z and a-z, the digits
+         0-9, "_" and "-". "." and ".." components are rejected, because
+         they would allow a request to escape the template directory.</li>
 </ul>
 
 <p>
@@ -196,6 +206,129 @@ class". Currently, Turbine includes two supported view services,
   returns the rendered template. So getting the actual template is not the job of the
   Templating Service but of the Template rendering services.
 </p>
+</section>
+
+<section name="Template Name Grammar">
+
+<p>
+  Every template name which arrives in the Template Service - from the
+  <code>template</code> request parameter as well as from a link - is parsed and
+  validated in exactly one place before any mapper sees it. This guarantees that the
+  class which backs a template and the template file which is rendered are always
+  derived from the same interpretation of the name, and that an illegal name is
+  rejected instead of being partly resolved.
+</p>
+
+<source><![CDATA[
+template-name := component ( "," component )*
+component      := [A-Za-z0-9_-]+
+extension      := [A-Za-z0-9]+          -- only allowed in the last component
+]]></source>
+
+<p><u>One separator only</u></p>
+
+<p>
+  A template name is a comma separated list of components and nothing else. The
+  "/" is not a separator and not a legal character, and this is deliberate: the
+  Template Service hands the mapped name to the template engine below the module
+  prefix, so "secure,Admin.vm" becomes <code>screens/secure/Admin.vm</code> and a
+  name containing a "/" would become <code>screens//secure/Admin.vm</code> or
+  <code>screens/./secure/Admin.vm</code>. A file system resource loader hides that,
+  because <code>java.io.File</code> normalises the path, but a resource loader which
+  reads the entries of a jar does not: Velocity's <code>JarResourceLoader</code> maps
+  the name to a zip entry verbatim and answers
+  <code>ResourceNotFoundException: Unable to find resource 'screens//secure/Admin.vm'</code>
+  for a template which is present in the jar. Since templates are routinely loaded
+  from jars, the slash spellings are rejected instead of being silently repaired.
+</p>
+
+<p><u>Accepted</u></p>
+
+<ul>
+  <li>"secure,Admin.vm" is the one and only spelling of that name.</li>
+  <li>An extension is optional. A name without an extension such as
+      "existing,dflt,Page" is legal and is mapped with the default extension of
+      the Template Service.</li>
+</ul>
+
+<p><u>Rejected</u></p>
+
+<p>
+  A name which violates one of the rules below is not mapped at all: the service
+  returns <code>null</code>, logs one warning and does <b>not</b> fall back to the
+  default screen or the default module. Rendering such a name therefore fails
+  closed instead of silently rendering something else.
+</p>
+
+<table>
+  <tr><th>rule</th><th>example</th></tr>
+  <tr><td>name is null or empty</td><td><code>""</code></td></tr>
+  <tr><td>name contains whitespace</td><td><code>" a,b.vm"</code>, <code>"a b.vm"</code></td></tr>
+  <tr><td>an empty component (a doubled "," or a leading/trailing ",")</td>
+      <td><code>","</code>, <code>",,"</code>, <code>"a,,b.vm"</code>, <code>"existing,"</code></td></tr>
+  <tr><td>a "/" anywhere - an absolute name, a path, a doubled separator or a
+      relative path prefix</td>
+      <td><code>"/"</code>, <code>"//"</code>, <code>"secure/Admin.vm"</code>,
+      <code>"/secure/Admin.vm"</code>, <code>"./secure,Admin.vm"</code>,
+      <code>"secure//Admin.vm"</code>, <code>"secure,Admin.vm/"</code></td></tr>
+  <tr><td>path traversal (a "." or ".." component)</td>
+      <td><code>".."</code>, <code>"..,layouts,Default.vm"</code>, <code>"a,.,b.vm"</code></td></tr>
+  <tr><td>a component starting with "."</td><td><code>".existing,Page.vm"</code>, <code>"secure,.Admin.vm"</code></td></tr>
+  <tr><td>a "." outside the last component or more than one "."</td><td><code>"a.b.C.vm"</code></td></tr>
+  <tr><td>characters outside <code>[A-Za-z0-9_-]</code> in a component, outside
+      <code>[A-Za-z0-9]</code> in the extension</td>
+      <td><code>"%2e"</code>, <code>"a\b.vm"</code>, control characters</td></tr>
+  <tr><td>length: at most 255 characters overall and 64 characters per component</td>
+      <td>a 300 character name</td></tr>
+</table>
+
+<p><u>Resulting mapping</u></p>
+
+<table>
+  <tr><th>requested name</th><th>screen class</th><th>screen template</th></tr>
+  <tr><td><code>secure,Admin.vm</code></td><td><code>secure.Admin</code></td><td><code>secure/Admin.vm</code></td></tr>
+  <tr><td><code>existing,PageWithClass.vm</code></td><td><code>existing.PageWithClass</code></td><td><code>existing/PageWithClass.vm</code></td></tr>
+  <tr><td><code>secure/Admin.vm</code>, <code>./secure/Admin.vm</code>,
+      <code>secure//Admin.vm</code></td><td><code>null</code></td><td><code>null</code></td></tr>
+  <tr><td><code>..,layouts,Default.vm</code></td><td><code>null</code></td><td><code>null</code></td></tr>
+  <tr><td><code>a.b.C.vm</code>, <code>a,.,b.vm</code></td><td><code>null</code></td><td><code>null</code></td></tr>
+  <tr><td><code>exist,Page.vm</code> (no backing class)</td><td><code>VelocityScreen</code></td><td><code>exist/Page.vm</code></td></tr>
+</table>
+
+<p>
+  Because there is only one spelling of a name, the class which performs the
+  authorization check of a screen is the same for every request for that screen. A
+  URL cannot dodge a <code>VelocitySecureScreen</code> by writing the template with
+  slashes, doubled slashes or a leading <code>./</code> - such a request does not
+  reach any screen at all, it is rejected and the request fails closed.
+</p>
+
+<subsection name="Default Fallback Ladder">
+
+<p>
+  If - and only if - a template name is legal, the class mappers walk the same
+  fallback ladder as before:
+</p>
+
+<ul>
+  <li>1. <code>about.directions.Driving</code> - the template name with each component
+      as a package and each component capitalised as written</li>
+  <li>2. <code>about.directions.Default</code> - a class called Default in the package
+      of the template</li>
+  <li>3. <code>about.Default</code> - stepping up in the package hierarchy, looking for
+      Default</li>
+  <li>4. <code>Default</code> - a class called Default without a package</li>
+  <li>5. <code>VelocityScreen</code> - the class configured by the template engine
+      service</li>
+</ul>
+
+<p>
+  The ladder itself is unchanged, including step 4, which returns the literal name
+  "Default". That means an extension-less name which matches no class at all still
+  resolves to a class which usually does not exist; this is a known limitation and is
+  documented here rather than silently changed.
+</p>
+</subsection>
 </section>
 
 <section name="Properties">

@@ -22,6 +22,7 @@ package org.apache.turbine.services.template;
 
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import org.apache.turbine.services.TurbineServices;
 import org.apache.turbine.test.BaseTestCase;
@@ -159,7 +160,7 @@ public class ClassTest
         assertEquals("Navigation translation failed",     "existing.PageWithClass", ts.getNavigationName(templateName));
     }
 
-    public void testDefaultClass()
+    @Test public void testDefaultClass()
         throws Exception
     {
         //
@@ -196,5 +197,43 @@ public class ClassTest
         assertEquals("Navigation translation failed",     "VelocityNavigation", ts.getNavigationName(templateName));
     }
 
+    @Test public void testSecureClassForCanonicalSpelling()
+        throws Exception
+    {
+        //
+        // The secure screen is reachable with the one legal spelling only. The path like
+        // spellings are not repaired but rejected, so no request can dodge the
+        // authorization check of the class it is meant to reach by writing the name
+        // differently - it does not reach a screen at all.
+        assertEquals("Screen translation failed", "secure.Admin", ts.getScreenName("secure,Admin.vm"));
 
+        for (String templateName : new String[] { "secure/Admin.vm", "./secure/Admin.vm",
+                "secure//Admin.vm", "/secure/Admin.vm" })
+        {
+            assertNull("Screen translation must not resolve " + templateName,
+                    ts.getScreenName(templateName));
+        }
+    }
+
+    @Test public void testLegacyDefaultLadder()
+        throws Exception
+    {
+        //
+        // The ladder of the default classes is documented and must not change.
+        assertEquals("Screen translation failed", "existing.dflt.Default",
+                ts.getScreenName("existing,dflt,PageWithClass.vm"));
+        assertEquals("Screen translation failed", "existing.dflt.Default",
+                ts.getScreenName("existing,dflt,onelevel,twolevel,threelevel,PageWithClass.vm"));
+        assertEquals("Screen translation failed", "existing.dflt.Default",
+                ts.getScreenName("existing,dflt,Page"));
+        assertEquals("Screen translation failed", "Default",
+                ts.getScreenName("Existing,Page"));
+        assertEquals("Screen translation failed", "VelocityScreen",
+                ts.getScreenName("about,directions,Driving.vm"));
+
+        // the ladder is only walked for a legal name, the '/' separator is not a name
+        assertNull("Screen translation failed", ts.getScreenName("existing/dflt/Page"));
+        assertNull("Screen translation failed", ts.getScreenName("Existing/Page"));
+        assertNull("Screen translation failed", ts.getScreenName("existing/dflt/PageWithClass.vm"));
+    }
 }

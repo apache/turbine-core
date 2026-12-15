@@ -25,7 +25,18 @@
   </properties>
 
   <body>
-    <release version="7.1-SNAPSHOT" date="in Git">
+    <release version="8.0-SNAPSHOT" date="in Git">
+      <action type="fix" dev="gk" due-to="Aleksandar Djordjevic" due-to-email="aleksandar@djordjevic.info">
+        Fix fail-open template name resolution: template names are now parsed and validated in
+        one place. A template name is a comma separated list of components; the slash spellings
+        which used to resolve partially ("secure/Admin.vm", "/secure/Admin.vm",
+        "secure//Admin.vm", "./secure/Admin.vm") are rejected, together with path traversal via
+        "..", empty components, illegal characters and names which are too long, instead of
+        silently falling back to the default screen. A request can no longer reach a
+        VelocitySecureScreen without passing its authorization check by spelling the template
+        name differently. An optional ValidateTemplateValve can reject an illegal template
+        parameter before any module work is done.
+      </action>
       <action type="fix" dev="gk" due-to="Aleksandar Djordjevic" due-to-email="aleksandar@djordjevic.info">
         Fix fail-open authorization in PlainJSONSecureAnnotatedScreen: ConditionType.ANY in
         AnnotationProcessor.isAuthorized now denies when a required role or permission did not match,

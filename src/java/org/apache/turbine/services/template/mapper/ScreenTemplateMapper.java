@@ -21,6 +21,8 @@ package org.apache.turbine.services.template.mapper;
  */
 
 
+import java.util.List;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.turbine.services.TurbineServices;
 import org.apache.turbine.services.template.TemplateEngineService;
@@ -53,19 +55,31 @@ public class ScreenTemplateMapper
      * Check, whether the provided name exists. Returns null
      * if the screen does not exist.
      *
+     * <p>The passed name is validated and in its canonical form (see
+     * {@link BaseMapper#getMappedName(String)}), the components are taken from
+     * {@link TemplateName}. No component is ever indexed by hand, so a malformed
+     * name cannot throw here.
+     *
      * @param template The template name.
      * @return The matching screen name.
      */
     @Override
     public String doMapping(String template)
     {
-        String [] components = StringUtils.split(template, String.valueOf(TemplateService.TEMPLATE_PARTS_SEPARATOR));
+        TemplateName name = TemplateName.parseOrNull(template);
+
+        if (name == null)
+        {
+            return null;
+        }
+
+        List<String> components = name.getComponents();
 
         // Last element decides, which template Service to use...
         TemplateService templateService = (TemplateService)TurbineServices.getInstance().getService(TemplateService.SERVICE_NAME);
-        TemplateEngineService tes = templateService.getTemplateEngineService(components[components.length - 1]);
+        TemplateEngineService tes = templateService.getTemplateEngineService(components.get(components.size() - 1));
 
-        String templatePackage = StringUtils.join(components, String.valueOf(separator));
+        String templatePackage = name.getTemplatePath();
 
         // But the Templating service must look for the name with prefix
         StringBuilder testPath = new StringBuilder();

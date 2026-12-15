@@ -22,6 +22,7 @@ package org.apache.turbine.services.template;
 
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import org.apache.turbine.services.TurbineServices;
 import org.apache.turbine.test.BaseTestCase;
@@ -119,7 +120,40 @@ public class TemplateTest
         assertEquals("ScreenTemplate translation failed", "ExistPage.vm",       ts.getScreenTemplateName(templateName));
     }
 
-    public void testExistingSublevelTemplate()
+    @Test public void testRejectedTraversalTemplates()
+        throws Exception
+    {
+        //
+        // A template name which tries to walk out of the template directory must not be
+        // mapped at all: neither to a class nor to a template. Failing closed here is what
+        // prevents a request from reaching a secure screen by using "..".
+        for (String templateName : new String[] { "..,layouts,ExistPageWithLayout.vm",
+                "..,screens,existing,Page.vm", "secure,..,x.vm", "..", "../layouts/ExistPageWithLayout.vm" })
+        {
+            assertNull("ScreenTemplate translation failed for " + templateName,
+                    ts.getScreenTemplateName(templateName));
+        }
+    }
+
+    @Test public void testRejectedSlashSeparatedTemplates()
+        throws Exception
+    {
+        //
+        // A template name is not a path. The slash spellings of a name the service knows
+        // are rejected instead of being repaired, because the mapped name is handed to the
+        // engine below the "screens/" prefix and a jar resource loader cannot resolve the
+        // doubled separator that would produce.
+        for (String templateName : new String[] { "existing/Page.vm", "/existing/Page.vm",
+                "existing//Page.vm", "./existing/Page.vm", "layouts/Default.vm" })
+        {
+            assertNull("ScreenTemplate translation failed for " + templateName,
+                    ts.getScreenTemplateName(templateName));
+            assertNull("LayoutTemplate translation failed for " + templateName,
+                    ts.getLayoutTemplateName(templateName));
+        }
+    }
+
+    @Test public void testExistingSublevelTemplate()
         throws Exception
     {
         //
@@ -156,7 +190,7 @@ public class TemplateTest
         assertEquals("ScreenTemplate translation failed", "existing/ExistSublevelPageWithLayout.vm", ts.getScreenTemplateName(templateName));
     }
 
-    public void testExistingDefaultLayoutTemplate()
+    @Test public void testExistingDefaultLayoutTemplate()
         throws Exception
     {
         //

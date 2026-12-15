@@ -21,9 +21,6 @@ package org.apache.turbine.services.template.mapper;
  */
 
 
-import org.apache.commons.lang3.StringUtils;
-import org.apache.turbine.services.template.TemplateService;
-
 /**
  * The most primitive mapper. It is used for the page objects in the
  * Template service. It never caches and simply returns what is given to it.
@@ -50,23 +47,18 @@ public class DirectMapper
      *
      * about,directions,Driving.vm --&lt; about.directions.Driving
      *
+     * <p>The passed name is validated and in its canonical form (see
+     * {@link BaseMapper#getMappedName(String)}).
+     *
      * @param template The template name.
      * @return A class name for the given template.
      */
     @Override
     public String doMapping(String template)
     {
-        String [] components
-            = StringUtils.split(template, String.valueOf(TemplateService.TEMPLATE_PARTS_SEPARATOR));
-
-        String className = components[components.length - 1];
-
-        // Strip off a possible Extension
-        int dotIndex = className.lastIndexOf(TemplateService.EXTENSION_SEPARATOR);
-        className = (dotIndex < 0) ? className : className.substring(0, dotIndex);
-        components[components.length -1] = className;
+        TemplateName name = TemplateName.parseOrNull(template);
 
         // Class names are always separated by "."
-        return StringUtils.join(components, String.valueOf(separator));
+        return (name == null) ? null : name.getClassName();
     }
 }

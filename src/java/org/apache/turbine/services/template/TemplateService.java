@@ -31,6 +31,22 @@ import org.apache.turbine.services.Service;
  * template structure.  It also performs caching if turned on in the
  * properties file.
  *
+ * <p>A template name is a comma separated list of components, e.g.
+ * {@code admin,UserAdmin.vm}. A component may contain the letters {@code A-Z} and
+ * {@code a-z}, the digits {@code 0-9}, {@code _} and {@code -}; only the last component
+ * may carry an extension. A name is not a path: {@code /} is neither a separator nor a
+ * legal character, because the engine looks the name up below the module prefix
+ * ({@code screens/}, {@code layouts/}, ...) and a {@code /} in the name produces a
+ * doubled or relative separator ({@code screens//x.vm}) which a jar based resource
+ * loader cannot resolve. A component which is {@code .} or {@code ..}, an empty
+ * component, a character outside that set, a component longer than 64 or a name longer
+ * than 255 characters make the whole name illegal.
+ *
+ * <p>An illegal name is never mapped: the lookup methods of this service return
+ * {@code null} instead of falling back to the default screen, the default layout or the
+ * default template. The check is done by the mappers, it cannot be turned off by
+ * configuration.
+ *
  * @author <a href="mailto:john.mcnally@clearink.com">John D. McNally</a>
  * @author <a href="mailto:jvanzyl@apache.org">Jason van Zyl</a>
  * @author <a href="mailto:dlr@finemaltcoding.com">Daniel Rall</a>
@@ -210,8 +226,15 @@ public interface TemplateService
      * Locate and return the name of the screen module to be used
      * with the named screen template.
      *
+     * <p>The name is validated first, see the class documentation. Every legal spelling of
+     * the same name returns the same module name, so the authorization check of a secure
+     * screen cannot be bypassed by writing the template name differently. An illegal name
+     * - including the path-like spellings with a {@code '/'} - returns {@code null} and is
+     * not mapped to the default screen.
+     *
      * @param template The screen template name.
-     * @return The found screen module name.
+     * @return The found screen module name, or {@code null} if the name is illegal
+     *         or no module matches.
      * @throws Exception a generic exception.
      */
     String getScreenName(String template)
@@ -243,8 +266,12 @@ public interface TemplateService
      * Locate and return the name of the screen template corresponding
      * to the given template name parameter.
      *
+     * <p>The name is validated first, see the class documentation. An illegal name
+     * returns {@code null}, so the template file is never looked up for such a name.
+     *
      * @param template The template name parameter.
-     * @return The found screen template name.
+     * @return The found screen template name, or {@code null} if the name is
+     *         illegal or no template matches.
      * @throws Exception a generic exception.
      */
     String getScreenTemplateName(String template)

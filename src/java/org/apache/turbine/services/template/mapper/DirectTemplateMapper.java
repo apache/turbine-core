@@ -21,9 +21,6 @@ package org.apache.turbine.services.template.mapper;
  */
 
 
-import org.apache.commons.lang3.StringUtils;
-import org.apache.turbine.services.template.TemplateService;
-
 /**
  * The most primitive templating mapper. It is used for the navigation template
  * objects. It never caches and simply returns what is given to it but keeps
@@ -51,15 +48,17 @@ public class DirectTemplateMapper
      *
      * about,directions,Driving.vm --&gt; about/directions/Driving.vm
      *
+     * <p>The passed name is validated and in its canonical form (see
+     * {@link BaseMapper#getMappedName(String)}).
+     *
      * @param template The template name.
      * @return A class name for the given template.
      */
     @Override
     public String doMapping(String template)
     {
-        String [] components
-            = StringUtils.split(template, String.valueOf(TemplateService.TEMPLATE_PARTS_SEPARATOR));
+        TemplateName name = TemplateName.parseOrNull(template);
 
-        return StringUtils.join(components, String.valueOf(separator));
+        return (name == null) ? null : name.getTemplatePath();
     }
 }

@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.turbine.log.Log;
 import org.apache.turbine.services.TurbineServices;
 import org.apache.turbine.services.template.TemplateEngineService;
 import org.apache.turbine.services.template.TemplateService;
@@ -39,6 +40,9 @@ import org.apache.turbine.services.template.TemplateService;
 
 public abstract class BaseMapper
 {
+    /** Logging */
+    private static final Log log = Log.getLog(BaseMapper.class);
+
     /** True if this mapper should cache template -> name mappings */
     private boolean useCache = false;
 
@@ -158,6 +162,10 @@ public abstract class BaseMapper
      * If the template is empty, the default template is
      * returned.
      *
+     * <p>This is only reachable for names which passed the validation in
+     * {@link #getMappedName(String)}, so an illegal name never silently ends up
+     * as the default screen or module.
+     *
      * @param template The template name.
      *
      * @return the mapped default name for the template.
@@ -186,9 +194,17 @@ public abstract class BaseMapper
     /**
      * Return the first match name for the given template name.
      *
+     * <p>The passed name is validated exactly once, here, using {@link TemplateName}. Everything which is not a legal template name is rejected:
+     * {@code null} is returned, a single warning is logged and no mapping happens, so an
+     * illegal name can never silently fall back to the default screen/module.
+     *
+     * <p>{@link #doMapping(String)} and the cache only ever see the canonical form, so a name
+     * and its canonical spelling share one cache entry and produce one result.
+     *
      * @param template The template name.
      *
-     * @return The first matching class or template name.
+     * @return The first matching class or template name, or null if the name is not legal
+     *         or nothing matches.
      */
     public String getMappedName(String template)
     {
@@ -197,30 +213,52 @@ public abstract class BaseMapper
             return null;
         }
 
-        if (useCache && templateCache.containsKey(template))
+        TemplateName name = TemplateName.parseOrNull(template);
+
+        if (name == null)
         {
-            return templateCache.get(template);
+            log.warn("Illegal template name ''{0}'' rejected, no mapping is done",
+                    TemplateName.sanitiseForLog(template));
+            return null;
         }
 
-        String res = doMapping(template);
+        String canonicalName = name.getCanonicalForm();
+
+        if (useCache && templateCache.containsKey(canonicalName))
+        {
+            return templateCache.get(canonicalName);
+        }
+
+        String res = doMapping(canonicalName);
 
         // Never cache "null" return values and empty Strings.
         if (useCache && StringUtils.isNotEmpty(res))
         {
-            templateCache.put(template, res);
+            templateCache.put(canonicalName, res);
         }
 
         return res;
     }
 
     /**
-     * The actual mapping implementation class. It
-     * is guaranteed that never an empty or null
-     * template name is passed to it. This might
-     * return null.
+     * The actual mapping implementation class. It is guaranteed that never an empty or null
+     * template name is passed to it and that the name is validated and in its canonical
+     * (i.e. {@code ','} separated) form.
+     *
+     * <p>This might return null.
      *
      * @param template The template name.
      * @return The mapped class or template name.
      */
     public abstract String doMapping(String template);
+
+    /**
+     * Returns the number of cached entries, for tests only.
+     *
+     * @return the number of entries in the cache, 0 if the cache is disabled.
+     */
+    int getCacheEntryCount()
+    {
+        return (templateCache == null) ? 0 : templateCache.size();
+    }
 }
