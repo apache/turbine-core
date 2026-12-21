@@ -29,8 +29,8 @@
 <section name="How to build Turbine">
 
 <p>
-  First, check Java version is <strong>Java 17 or above</strong> for the latest build (version 7) 
-  or Java 11 (version 6.0 and 5.2) or Java 8 for version 5.1 and before.
+  First, check Java version is <strong>Java 21 or above</strong> for the latest build (version 8),
+  Java 17 for version 7.0, Java 11 for versions 6.0 and 5.2, or Java 8 for version 5.1 and before.
 </p>
 <p>
   Turbine is built using the <a href="http://maven.apache.org/">Maven</a> build

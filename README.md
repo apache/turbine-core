@@ -27,7 +27,8 @@ The project is a single Maven module; the build is driven by `pom.xml`.
 
 ## Requirements
 
-* Java 17 or above (version 7 and later; older releases need Java 11 for
+* Java 21 or above (version 8 and later, enforced by `turbine-parent` 15 via
+  `maven.compiler.release`; older releases need Java 17 for 7.x, Java 11 for
   6.0/5.2 and Java 8 for 5.1 and before — see `src/site/xdoc/how-to-build.xml`)
 * Maven 3.x — installation information is available at
   [https://maven.apache.org/](https://maven.apache.org/)
