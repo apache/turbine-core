@@ -1391,7 +1391,7 @@
     <!-- maven.compiler setting in turbine parent -->
     <turbine.site.path>turbine-core</turbine.site.path>
     <!-- this is the context path of the turbine release -->
-    <turbine.url.path>turbine/turbine-7-0</turbine.url.path>
+    <turbine.url.path>turbine/turbine-8-0</turbine.url.path>
     <fulcrum.intake>4.0.0</fulcrum.intake>
     <fulcrum.parser>5.0.0</fulcrum.parser>
     <fulcrum.security>4.0.0</fulcrum.security>

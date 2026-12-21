@@ -98,7 +98,7 @@ web site.
 ## More about Releases
 
 Find more about release related command hints in
-<https://github.com/apache/turbine-fulcrum-build/>.
+<https://github.com/apache/turbine-build/>.
 
 * **IMPORTANT:** BEFORE running a release — i.e. if the major.minor version
   numbers changed — you have to update `turbine.url.path` in `pom.xml` to the
